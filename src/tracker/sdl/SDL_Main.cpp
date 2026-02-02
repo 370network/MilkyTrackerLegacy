@@ -633,12 +633,93 @@ void translateKeyUpEvent(const SDL_Event& event)
 	RaiseEventSerialized(&myEvent);
 }
 
+SDL_Joystick* gGameController = NULL;
+
+// globals
+int xDir = 100;   // start at (100,100) so you see it
+int yDir = 100;
+int mouseValX = 0;
+int mouseValY = 0;
+int windowWidth = 640;   // <-- set this properly after creating window
+int windowHeight = 480;
+
+void MouseAxis()
+{
+    // add scaled joystick motion
+    xDir += mouseValX / 5000;
+    yDir += mouseValY / 5000;
+
+    // clamp inside window
+    if (xDir < 0) xDir = 0;
+    if (yDir < 0) yDir = 0;
+    if (xDir > windowWidth - 1) xDir = windowWidth - 1;
+    if (yDir > windowHeight - 1) yDir = windowHeight - 1;
+}
+
+void MouseButton(int button, int down)
+{
+	switch (button){
+		case 1:
+			if(down)
+				translateMouseDownEvent(1, xDir, yDir);
+			else
+				translateMouseUpEvent(1, xDir, yDir);
+			break;
+
+		case 0:
+			if(down)
+				translateMouseDownEvent(3, xDir, yDir);
+			else
+				translateMouseUpEvent(3, xDir, yDir);
+			break;
+
+		case 12:
+			{
+			pp_uint16 chr2[3] = {'O', 0, 0};
+			PPEvent event3(eKeyDown, &chr2, sizeof(chr2));
+			RaiseEventSerialized(&event3);
+			}
+			break;
+
+		case 13:
+		{
+			pp_uint16 chr[3] = {VK_RETURN, 0, 0};
+			PPEvent event(eKeyDown, &chr, sizeof(chr));
+			RaiseEventSerialized(&event);
+		}
+			break;
+
+	}
+	myDisplayDevice->update();
+}
+
+
+
 void processSDLEvents(const SDL_Event& event)
 {
 	pp_uint32 mouseButton = 0;
 
 	switch (event.type)
 	{
+
+		case SDL_JOYAXISMOTION:
+			printf("joyaxismotion case\n");
+			if (event.jaxis.axis == 0)
+				//printf("%d\n", event.jaxis.value);
+				mouseValX = event.jaxis.value;
+			else
+				mouseValY = event.jaxis.value;
+			printf("leaving joyaxismotion case\n");
+			break;
+
+		case SDL_JOYBUTTONDOWN:
+	             MouseButton(event.jbutton.button, 1);
+        	     break;
+
+		case SDL_JOYBUTTONUP:
+	             MouseButton(event.jbutton.button, 0);
+	             break;
+
 		case SDL_MOUSEBUTTONDOWN:
 			mouseButton = event.button.button;
 			translateMouseDownEvent(mouseButton, event.button.x, event.button.y);
@@ -686,6 +767,7 @@ void processSDLUserEvents(const SDL_UserEvent& event)
 		{
 			// Prevent new timer events being pushed while we are processing the current one
 			ticking = false;
+			MouseAxis();
 			PPEvent myEvent(eTimer);
 			RaiseEventSerialized(&myEvent);
 			ticking = true;
@@ -781,7 +863,7 @@ void initTracker(pp_uint32 bpp, PPDisplayDevice::Orientations orientation,
 				 bool swapRedBlue, bool noSplash)
 {
 	// Initialize SDL
-	if ( SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) < 0 )
+	if ( SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER | SDL_INIT_JOYSTICK) < 0 )
 	{
 		fprintf(stderr, "Couldn't initialize SDL: %s\n",SDL_GetError());
 		exit(EXIT_FAILURE);
@@ -840,6 +922,23 @@ myDisplayDevice = new PPDisplayDeviceFB(windowSize.width, windowSize.height, sca
 
 	// Start capturing text input events
 	SDL_StartTextInput();
+
+	int joysticks = SDL_NumJoysticks();
+    	printf("There are %d joysticks connected.\n", joysticks);
+
+	// If there are joysticks connected, open one up for reading
+        if (joysticks > 0) {
+        	if (SDL_JoystickOpen(0) == NULL) {
+			printf("There was an error reading from the joystick.\n");
+        	}
+	}
+
+    	// If there are no joysticks connected, exit the program.
+
+
+    	else {
+        	printf("There are no joysticks connected. Exiting...\n");
+    	}
 
 
 	// Kickstart SDL event loop last to prevent overflowing message-queue on lowmem systems 
